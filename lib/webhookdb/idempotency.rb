@@ -98,9 +98,9 @@ class Webhookdb::Idempotency < Webhookdb::Postgres::Model(:idempotencies)
     # which is normally not allowed. Usually should be used with #stored,
     # since otherwise the result of the idempotency will be lost.
     #
-    # NOTE: When calling code with using_seperate_connection,
-    # you may want to use the spec metadata `truncate: Webhookdb::Idempotency`
-    # since the row won't be covered by the spec's transaction.
+    # NOTE: Rows written this way are not covered by a spec's own transaction rollback.
+    # Webhookdb::SpecHelpers::Postgres cleans the idempotencies table unconditionally after
+    # every :db-tagged example for this reason, so no spec-specific metadata is needed.
     #
     # @return [Builder]
     def using_seperate_connection

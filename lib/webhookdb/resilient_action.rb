@@ -55,9 +55,14 @@ class Webhookdb::ResilientAction
           text :json_meta
           text :json_payload
         end
-      rescue Sequel::UniqueConstraintViolation
-        # We cannot avoid this race condition. If needed, we can optimize this, but it's a pain
-        # so don't worry about it for now.
+      rescue Sequel::DatabaseError
+        # We cannot avoid this race condition: concurrent CREATE TABLE IF NOT EXISTS calls can
+        # both pass the 'does not exist' check and race to create the table, and the loser gets
+        # a duplicate-table error (not a UniqueConstraintViolation, since this isn't a constraint
+        # on data) that Sequel only exposes as a generic DatabaseError. If needed, we can
+        # optimize this, but it's a pain so don't worry about it for now. If the connection is
+        # actually broken rather than racing, the insert below will fail too, and be handled by
+        # the rescue at the bottom of this method.
         nil
       end
       db.from(self.table_name.to_sym).insert(json_meta: str_meta, json_payload: str_payload)

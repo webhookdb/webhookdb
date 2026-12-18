@@ -44,8 +44,16 @@ module Webhookdb::SpecHelpers::Postgres
     context.after(:each) do |example|
       Webhookdb::Postgres.unsafe_skip_transaction_check = false if example.metadata[:no_transaction_check]
 
-      truncate_all if example.metadata[:db] == :no_transaction
+      setting = example.metadata[:db]
+      truncate_all if setting == :no_transaction
       _truncate(example)
+      # Idempotency rows are sometimes written on a separate connection specifically so they
+      # survive the caller's transaction (see Webhookdb::Idempotency#using_seperate_connection,
+      # used by default from Webhookdb::Organization::Alerting#dispatch_alert). That write is
+      # real and committed, so it isn't covered by this test's own rollback, and it isn't
+      # something every such test can be expected to tag with `truncate:`. Clean it up
+      # unconditionally here, on that same separate (and already memoized, so cheap) connection.
+      Webhookdb::Idempotency.separate_connection[:idempotencies].delete if setting && setting != :no_transaction
     end
 
     super
