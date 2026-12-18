@@ -28,7 +28,7 @@ module Webhookdb::API::ConnstrAuth
         header_value = request.headers[header_name]
         next if header_value.blank?
         org_value = Digest.const_get(desc.fetch(:algo).upcase.to_sym).send(:hexdigest, o.readonly_connection_url)
-        return o if header_value == org_value
+        return o if ActiveSupport::SecurityUtils.secure_compare(header_value, org_value)
       end
     end
     return nil
