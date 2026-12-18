@@ -299,6 +299,21 @@ RSpec.describe "Webhookdb::Customer", :db do
       expect(step).to have_attributes(error_code: "invalid_otp")
     end
 
+    it "fails and tells the customer how long to wait if too many attempts have been made" do
+      Webhookdb::Customer::ResetCode::MAX_ATTEMPTS.times do
+        Webhookdb::Customer::ResetCode.check_rate_limit!(customer)
+      end
+
+      code = Webhookdb::Fixtures.reset_code(customer:).create
+      step, me = described_class.finish_otp(customer, token: code.token)
+
+      expect(me).to be_nil
+      expect(step).to have_attributes(error_code: "otp_rate_limited")
+      expect(step.output).to include("after 15 minutes")
+    ensure
+      Webhookdb::Customer::ResetCode._reset_rate_limit(customer)
+    end
+
     it "logs the user in if the code is invalid and auth skipping is enabled for the customer email" do
       Webhookdb::Customer.skip_authentication_allowlist = ["*@cats.org"]
       customer.update(email: "meow@cats.org")

@@ -145,11 +145,20 @@ It contains a One Time Password used to log in.
 
     unless me.should_skip_authentication?
       begin
-        Webhookdb::Customer::ResetCode.use_code_with_token(token) do |code|
-          raise Webhookdb::Customer::ResetCode::Unusable unless code.customer === me
+        Webhookdb::Customer::ResetCode.use_code_with_token(me, token) do |code|
           code.customer.save_changes
           me.refresh
         end
+      rescue Webhookdb::Customer::ResetCode::RateLimited => e
+        step = Webhookdb::Replicator::StateMachineStep.new
+        step.output = %(Sorry, you've made too many attempts. Please try again after #{e.retry_after_minutes} minutes:
+
+  webhookdb auth login #{me.email}
+)
+        step.error_code = "otp_rate_limited"
+        step.needs_input = false
+        step.complete = true
+        return [step, nil]
       rescue Webhookdb::Customer::ResetCode::Unusable
         step = Webhookdb::Replicator::StateMachineStep.new
         step.output = %(Sorry, that token is invalid. Please try again.

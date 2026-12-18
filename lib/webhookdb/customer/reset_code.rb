@@ -4,11 +4,25 @@ require "securerandom"
 
 require "webhookdb/postgres"
 require "webhookdb/customer"
+require "webhookdb/redis"
 
 class Webhookdb::Customer::ResetCode < Webhookdb::Postgres::Model(:customer_reset_codes)
   class Unusable < Webhookdb::WebhookdbError; end
 
+  # Raised when a customer has made too many OTP attempts recently.
+  class RateLimited < Webhookdb::WebhookdbError
+    attr_reader :retry_after_minutes
+
+    def initialize(retry_after_minutes)
+      @retry_after_minutes = retry_after_minutes
+      super("rate limited, retry after #{retry_after_minutes} minutes")
+    end
+  end
+
   TOKEN_LENGTH = 6
+  # How many OTP attempts a customer can make within MAX_ATTEMPTS_WINDOW before being locked out.
+  MAX_ATTEMPTS = 20
+  MAX_ATTEMPTS_WINDOW = 15.minutes
 
   plugin :timestamps
 
@@ -20,18 +34,42 @@ class Webhookdb::Customer::ResetCode < Webhookdb::Postgres::Model(:customer_rese
     end
   end
 
-  # Invoke the given block with the reset code referred to by token.
-  # Raise Unusable if code is unusable.
-  def self.use_code_with_token(token)
+  def self._attempts_cache_key(customer)
+    return Webhookdb::Redis.cache_key(["customer_otp_attempts", customer.id])
+  end
+
+  # Raise RateLimited if +customer+ has made too many OTP attempts recently.
+  # Each call counts as an attempt.
+  def self.check_rate_limit!(customer)
+    key = self._attempts_cache_key(customer)
+    count = Webhookdb::Redis.cache.with do |r|
+      c = r.call("INCR", key)
+      r.call("EXPIRE", key, MAX_ATTEMPTS_WINDOW.to_i) if c == 1
+      c
+    end
+    raise RateLimited, MAX_ATTEMPTS_WINDOW.to_i / 60 if count > MAX_ATTEMPTS
+  end
+
+  def self._reset_rate_limit(customer)
+    key = self._attempts_cache_key(customer)
+    Webhookdb::Redis.cache.with { |r| r.call("DEL", key) }
+  end
+
+  # Invoke the given block with the reset code belonging to +customer+ referred to by token.
+  # Raise RateLimited if too many attempts have been made recently.
+  # Raise Unusable if code is unusable, or does not belong to customer.
+  def self.use_code_with_token(customer, token)
     raise LocalJumpError unless block_given?
 
+    self.check_rate_limit!(customer)
     code = self.usable[token:]
-    raise Unusable unless code&.usable?
+    raise Unusable unless code&.usable? && code.customer === customer
 
     code.db.transaction do
       code.use!
       yield(code)
     end
+    self._reset_rate_limit(customer)
   end
 
   def initialize(*)
