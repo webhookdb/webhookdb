@@ -452,7 +452,7 @@ RSpec.describe Webhookdb::Replicator::FrontSignalwireMessageChannelAppV1, :db do
       end.to_not raise_error
     end
 
-    describe "when the message status is failed/undelivered", truncate: Webhookdb::Idempotency do
+    describe "when the message status is failed/undelivered" do
       before(:each) do
         sint.organization.prepare_database_connections
         signalwire_sint.replicator.create_table
@@ -589,7 +589,7 @@ RSpec.describe Webhookdb::Replicator::FrontSignalwireMessageChannelAppV1, :db do
     end
   end
 
-  describe "backfill", reset_configuration: Webhookdb::Signalwire, truncate: Webhookdb::Idempotency do
+  describe "backfill", reset_configuration: Webhookdb::Signalwire do
     support_phone = "2223334444"
     customer_phone = "5556667777"
     before(:each) do
