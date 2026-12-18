@@ -4,6 +4,7 @@ require "rake/tasklib"
 require "sequel"
 
 require "webhookdb"
+require "webhookdb/db_adapter"
 require "webhookdb/postgres"
 
 module Webhookdb::Tasks
@@ -66,6 +67,19 @@ module Webhookdb::Tasks
         task drop_tables_and_replication_databases: ["db:drop_tables", "db:drop_replication_databases"]
 
         task wipe_tables_and_drop_replication_databases: ["db:wipe", "db:drop_replication_databases"]
+
+        desc "Revoke the default PUBLIC CONNECT privilege on WebhookDB's own application " \
+             "database (DATABASE_URL), then re-grant CONNECT to the role currently used " \
+             "to connect to it. See operations documentation for details."
+        task :revoke_public_connect do
+          require "webhookdb/postgres"
+          Webhookdb::Postgres.load_superclasses
+          db = Webhookdb::Postgres::Model.db
+          dbname = db.select(Sequel.function(:current_database)).single_value
+          qdbname = Webhookdb::DBAdapter::PG.new.escape_identifier(dbname)
+          self.exec(db, "REVOKE CONNECT ON DATABASE #{qdbname} FROM PUBLIC")
+          self.exec(db, "GRANT CONNECT ON DATABASE #{qdbname} TO CURRENT_USER")
+        end
 
         task :lookup_org_admin_url, [:org_id] do |_, args|
           (orgid = args[:org_id]) or raise "Must provide org id as first argument"
