@@ -74,7 +74,7 @@ class Webhookdb::Customer::ResetCode < Webhookdb::Postgres::Model(:customer_rese
 
   def initialize(*)
     super
-    self.token ||= Array.new(TOKEN_LENGTH) { rand(0..9) }.join
+    self.token ||= "%0#{TOKEN_LENGTH}d" % SecureRandom.random_number(10**TOKEN_LENGTH)
     self.expire_at ||= 15.minutes.from_now
   end
 
