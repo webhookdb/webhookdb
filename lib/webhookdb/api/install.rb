@@ -46,9 +46,11 @@ class Webhookdb::API::Install < Webhookdb::API::V1
         (me = Webhookdb::Customer.with_email(email)) or forbidden!
         return me if me.should_skip_authentication?
         begin
-          Webhookdb::Customer::ResetCode.use_code_with_token(otp_token) do |code|
-            raise Webhookdb::Customer::ResetCode::Unusable unless code.customer === me
-          end
+          Webhookdb::Customer::ResetCode.use_code_with_token(me, otp_token) {}
+        rescue Webhookdb::Customer::ResetCode::RateLimited => e
+          raise FormError.new(
+            "Sorry, you've made too many attempts. Please try again after #{e.retry_after_minutes} minutes.", 403,
+          )
         rescue Webhookdb::Customer::ResetCode::Unusable
           raise FormError.new("Sorry, that token is invalid. Please try again.", 403)
         end

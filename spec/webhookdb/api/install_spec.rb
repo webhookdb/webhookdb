@@ -195,6 +195,19 @@ RSpec.describe Webhookdb::API::Install, :db, reset_configuration: Webhookdb::Cus
           "Sorry, that token is invalid. Please try again.",
         )
       end
+
+      it "403s and tells the customer how long to wait if too many attempts have been made" do
+        Webhookdb::Customer::ResetCode::MAX_ATTEMPTS.times do
+          Webhookdb::Customer::ResetCode.check_rate_limit!(customer)
+        end
+
+        post("/v1/install/fake/login", state:, email:, otp_token:)
+
+        expect(last_response).to have_status(403)
+        expect(last_response.body).to include("Sorry, you've made too many attempts.", "after 15 minutes")
+      ensure
+        Webhookdb::Customer::ResetCode._reset_rate_limit(customer)
+      end
     end
   end
 
