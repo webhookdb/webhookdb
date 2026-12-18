@@ -58,6 +58,9 @@ module Webhookdb::Timezone
       "MST" => -"-07",
       "PDT" => -"-07",
       "PST" => -"-08",
+      # Manitoba does not observe DST on its own clock in the way our normal timezone handling assumes,
+      # so treat it as a fixed offset rather than a real (DST-aware) zone like America/Winnipeg.
+      "Manitoba Standard Time" => -"-05",
       "Microsoft/Utc" => -"+00",
       "(UTC) Coordinated Universal Time" => -"+00",
     }.freeze
@@ -68,16 +71,13 @@ module Webhookdb::Timezone
     PACIFIC = -"America/Los_Angeles"
 
     SPECIAL_CASE_LINKS = {
-      "HT_ESTL" => EASTERN,
-      "HT_CSTL" => CENTRAL,
-      "HT_MSTL" => MOUNTAIN,
-      "HT_PSTL" => PACIFIC,
-      "HT_CETL" => "Europe/Berlin",
-
-      "HT_EST" => EASTERN,
-      "HT_CST" => CENTRAL,
-      "HT_MST" => MOUNTAIN,
-      "HT_PST" => PACIFIC,
+      "ESTL" => EASTERN,
+      "CSTL" => CENTRAL,
+      "MSTL" => MOUNTAIN,
+      "PSTL" => PACIFIC,
+      "CETL" => "Europe/Berlin",
+      "ABT" => "America/Edmonton",
+      "PCT" => "America/Vancouver",
 
       "Yukon Standard Time" => "America/Whitehorse",
       "Paris, Madrid" => "Europe/Paris",
@@ -145,7 +145,8 @@ module Webhookdb::Timezone
     # We use the tzinfo-data gem so we don't depend on the system timezone,
     # but this means we need to keep it updated manually.
     def parse_time_with_tzid(value, tzid)
-      tzid = tzid.strip.delete_prefix("/").delete_prefix("tzone://")
+      # Not sure what app the HT_ prefix comes from.
+      tzid = tzid.strip.delete_prefix("/").delete_prefix("tzone://").delete_prefix("HT_")
       # Order these conditions based on how common they are, and how expensive the check is.
       if (zone = Time.find_zone(tzid) || Time.find_zone(tzid.gsub(/^[A-Z]+ /, "")))
         # Happy path, the zone exists.
@@ -162,8 +163,9 @@ module Webhookdb::Timezone
         # This is a weird zone we need to explicitly point to a new one.
         return parse_time_with_tzid(value, new_tzid)
       end
-      if (offset = SPECIAL_CASE_OFFSETS[tzid])
+      if (offset = SPECIAL_CASE_OFFSETS[tzid] || SPECIAL_CASE_OFFSETS[tzid.gsub(/\s*\d+$/, "")])
         # Some timezones need explicit offsets, rather than handling them as timezones (EST and EDT, for example).
+        # Also handle trailing digits, like 'Manitoba Standard Time 1'.
         return [Time.parse(value + offset), true]
       end
       if (md = /^\(?(GMT|UTC)([+-]\d\d?:?\d?\d?)/.match(tzid))

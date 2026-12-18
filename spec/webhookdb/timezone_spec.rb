@@ -70,6 +70,31 @@ RSpec.describe Webhookdb::Timezone, :db do
       testparse(ts, "Yukon Standard Time", "2000-01-01T12:00:00-08", true)
       testparse("2024-01-01T12:00:00-07", "Yukon Standard Time", "2024-01-01T12:00:00-07", true)
       testparse(ts, "(UTC) Coordinated Universal Time", "2000-01-01T12:00:00Z", true)
+      testparse(ts, "Manitoba Standard Time", "2000-01-01T12:00:00-05", true)
+      testparse(summer, "Manitoba Standard Time", "2000-07-01T12:00:00-05", true)
+      testparse(ts, "Manitoba Standard Time 1", "2000-01-01T12:00:00-05", true)
+    end
+
+    it "strips the HT_ prefix" do
+      testparse(ts, "HT_EST", "2000-01-01T12:00:00-05", true)
+      testparse(summer, "HT_EST", "2000-07-01T12:00:00-05", true)
+      testparse(ts, "HT_CST", "2000-01-01T12:00:00-06", true)
+      testparse(ts, "HT_MST", "2000-01-01T12:00:00-07", true)
+      testparse(ts, "HT_PST", "2000-01-01T12:00:00-08", true)
+
+      testparse(ts, "HT_ESTL", "2000-01-01T12:00:00-05", true)
+      testparse(summer, "HT_ESTL", "2000-07-01T12:00:00-04", true)
+      testparse(ts, "HT_CSTL", "2000-01-01T12:00:00-06", true)
+      testparse(ts, "HT_MSTL", "2000-01-01T12:00:00-07", true)
+      testparse(ts, "HT_PSTL", "2000-01-01T12:00:00-08", true)
+      testparse(ts, "HT_CETL", "2000-01-01T12:00:00+01", true)
+    end
+
+    it "handles ABT and PCT" do
+      testparse(ts, "ABT", "2000-01-01T12:00:00-07", true)
+      testparse(summer, "ABT", "2000-07-01T12:00:00-06", true)
+      testparse(ts, "PCT", "2000-01-01T12:00:00-08", true)
+      testparse(summer, "PCT", "2000-07-01T12:00:00-07", true)
     end
 
     it "handles special case TZID names" do
